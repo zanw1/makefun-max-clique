@@ -1,21 +1,6 @@
 import os
 
-def solve_one(n, adj):
-    if n < 2:
-        return n
-    order = sorted(range(n), key=lambda v: -adj[v].bit_count())
-    pos = [0] * n
-    for i, v in enumerate(order):
-        pos[v] = i
-    a = [0] * n
-    for i, v in enumerate(order):
-        m = adj[v]
-        nm = 0
-        while m:
-            b = m & -m
-            nm |= 1 << pos[b.bit_length() - 1]
-            m ^= b
-        a[i] = nm
+def solve_one(n, a):
     full = (1 << n) - 1
     na = [full ^ a[v] ^ (1 << v) for v in range(n)]
     best = 1
@@ -23,67 +8,44 @@ def solve_one(n, adj):
         cand = a[s]
         size = 1
         while cand:
-            bv = -1
-            bd = -1
-            m = cand
-            while m:
-                b = m & -m
-                v = b.bit_length() - 1
-                d = (a[v] & cand).bit_count()
-                if d > bd:
-                    bd = d
-                    bv = v
-                m ^= b
+            bv = (cand & -cand).bit_length() - 1
             size += 1
             cand &= a[bv]
         if size > best:
             best = size
-    alive = full
-    changed = True
-    while changed:
-        changed = False
-        m = alive
-        while m:
-            b = m & -m
-            v = b.bit_length() - 1
-            if (a[v] & alive).bit_count() < best:
-                alive ^= b
-                changed = True
-            m ^= b
-    if alive.bit_count() <= best:
-        return best
     bb = [best]
     def expand(depth, cand):
-        verts = []
-        cols = []
+        classes = []
         uncol = cand
-        colour = 0
         while uncol:
-            colour += 1
             avail = uncol
+            cls = 0
             while avail:
                 b = avail & -avail
-                v = b.bit_length() - 1
-                verts.append(v)
-                cols.append(colour)
+                cls |= b
                 uncol ^= b
-                avail &= na[v]
-        rest = cand
+                avail &= na[b.bit_length() - 1]
+            classes.append(cls)
+        pref = [0]
+        for cls in classes:
+            pref.append(pref[-1] | cls)
         cur = bb[0]
-        for i in range(len(verts) - 1, -1, -1):
-            if depth + cols[i] <= cur:
+        for k in range(len(classes) - 1, -1, -1):
+            if depth + k + 1 <= cur:
                 return
-            v = verts[i]
-            rest ^= 1 << v
-            new = a[v] & rest
-            if new:
-                expand(depth + 1, new)
-                cur = bb[0]
-            elif depth + 1 > cur:
-                cur = depth + 1
-                bb[0] = cur
-
-    expand(0, alive)
+            m = classes[k]
+            lower = pref[k]
+            while m:
+                v = m.bit_length() - 1
+                m ^= 1 << v
+                new = a[v] & lower
+                if new:
+                    expand(depth + 1, new)
+                    cur = bb[0]
+                elif depth + 1 > cur:
+                    cur = depth + 1
+                    bb[0] = cur
+    expand(0, full)
     return bb[0]
 
 def main():
@@ -104,14 +66,22 @@ def main():
             ans.append(str(n))
             idx += 2 * m
             continue
-        adj = [0] * n
-        for _ in range(m):
-            u = nums[idx]
-            v = nums[idx + 1]
-            idx += 2
-            adj[u] |= 1 << v
-            adj[v] |= 1 << u
-        ans.append(str(solve_one(n, adj)))
+        deg = [0] * n
+        for j in range(idx, idx + 2 * m):
+            deg[nums[j]] += 1
+        order = sorted(range(n), key=lambda v: -deg[v])
+        pos = [0] * n
+        for i, v in enumerate(order):
+            pos[v] = i
+        pb = [1 << pos[v] for v in range(n)]
+        a = [0] * n
+        for j in range(idx, idx + 2 * m, 2):
+            u = nums[j]
+            v = nums[j + 1]
+            a[pos[u]] |= pb[v]
+            a[pos[v]] |= pb[u]
+        idx += 2 * m
+        ans.append(str(solve_one(n, a)))
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, name[:-3] + ".out"), "w") as f:
         f.write("\n".join(ans) + ("\n" if ans else ""))
