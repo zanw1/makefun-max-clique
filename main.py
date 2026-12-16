@@ -26,22 +26,27 @@ def solve_one(n, a):
                 uncol ^= b
                 avail &= na[b.bit_length() - 1]
             classes.append(cls)
-        pref = [0]
-        for cls in classes:
-            pref.append(pref[-1] | cls)
         cur = bb[0]
+        suf = 0
         for k in range(len(classes) - 1, -1, -1):
             if depth + k + 1 <= cur:
                 return
             m = classes[k]
-            lower = pref[k]
+            lower = cand ^ suf ^ m
+            suf |= m
+            prev = -1
             while m:
                 v = m.bit_length() - 1
                 m ^= 1 << v
                 new = a[v] & lower
+                if new == prev:
+                    continue
+                prev = new
                 if new:
                     expand(depth + 1, new)
                     cur = bb[0]
+                    if depth + k + 1 <= cur:
+                        return
                 elif depth + 1 > cur:
                     cur = depth + 1
                     bb[0] = cur
@@ -66,21 +71,21 @@ def main():
             ans.append(str(n))
             idx += 2 * m
             continue
+        flat = nums[idx:idx + 2 * m]
+        idx += 2 * m
         deg = [0] * n
-        for j in range(idx, idx + 2 * m):
-            deg[nums[j]] += 1
+        for x in flat:
+            deg[x] += 1
         order = sorted(range(n), key=lambda v: -deg[v])
         pos = [0] * n
         for i, v in enumerate(order):
             pos[v] = i
         pb = [1 << pos[v] for v in range(n)]
-        a = [0] * n
-        for j in range(idx, idx + 2 * m, 2):
-            u = nums[j]
-            v = nums[j + 1]
-            a[pos[u]] |= pb[v]
-            a[pos[v]] |= pb[u]
-        idx += 2 * m
+        ao = [0] * n
+        for u, v in zip(flat[0::2], flat[1::2]):
+            ao[u] |= pb[v]
+            ao[v] |= pb[u]
+        a = [ao[order[i]] for i in range(n)]
         ans.append(str(solve_one(n, a)))
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, name[:-3] + ".out"), "w") as f:
