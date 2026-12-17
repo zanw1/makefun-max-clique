@@ -1,6 +1,7 @@
 import os
 
 BITS = [0] + [1 << (i - 1) for i in range(1, 49)]
+BITS1 = BITS[1:]
 
 def solve_one(n, a, deg, order):
     full = (1 << n) - 1
@@ -15,12 +16,11 @@ def solve_one(n, a, deg, order):
     best = greedy(n)
     if best > deg[order[0]]:
         return best
-    NA = [0] + [full ^ x ^ b for x, b in zip(a, BITS[1:])]
-    def color(cand, skip=0, NA=NA, BITS=BITS):
+    NA = [0] + [full ^ x ^ b for x, b in zip(a, BITS1)]
+    def color(cand, NA=NA, BITS=BITS):
         classes = []
         app = classes.append
         uncol = cand
-        cnt = 0
         while uncol:
             avail = uncol
             cls = 0
@@ -28,12 +28,11 @@ def solve_one(n, a, deg, order):
                 bl = avail.bit_length()
                 cls |= BITS[bl]
                 avail &= NA[bl]
-            if cnt >= skip:
-                app(cls)
-            cnt += 1
+            app(cls)
             uncol ^= cls
-        return classes, cnt
-    classes, ncls = color(full)
+        return classes
+    classes = color(full)
+    ncls = len(classes)
     if best >= ncls:
         return best
     if ncls - best == 1:
@@ -62,22 +61,40 @@ def solve_one(n, a, deg, order):
                     best = size
                     if best >= ncls:
                         return best
-    bb = [best]
-    def expand(depth, cand, classes=None, off=0, A=A, BITS=BITS, bb=bb, color=color):
-        cur = bb[0]
+    def expand(cand, t, classes=None, off=0, A=A, BITS=BITS, NA=NA):
         if classes is None:
-            off = cur - depth
-            if off < 0:
-                off = 0
-            classes, ncls = color(cand, off)
-            if depth + ncls <= cur:
-                return
+            uncol = cand
+            cnt = 0
+            while uncol and cnt < t:
+                avail = uncol
+                while avail:
+                    bl = avail.bit_length()
+                    uncol ^= BITS[bl]
+                    avail &= NA[bl]
+                cnt += 1
+            if not uncol:
+                return t
+            classes = []
+            app = classes.append
+            while uncol:
+                avail = uncol
+                cls = 0
+                while avail:
+                    bl = avail.bit_length()
+                    cls |= BITS[bl]
+                    avail &= NA[bl]
+                app(cls)
+                cnt += 1
+                uncol ^= cls
+            if cnt <= t:
+                return t
+            off = t
         rem = cand
-        for idx in range(len(classes) - 1, -1, -1):
-            k = idx + off
-            if depth + k + 1 <= cur:
+        k = off + len(classes)
+        for m in reversed(classes):
+            k -= 1
+            if k < t:
                 break
-            m = classes[idx]
             rem ^= m
             prev = 0
             while m:
@@ -89,15 +106,15 @@ def solve_one(n, a, deg, order):
                     if new | prev == prev:
                         continue
                     prev = new
-                    expand(depth + 1, new)
-                    cur = bb[0]
-                    if depth + k + 1 <= cur:
-                        break
-                elif depth + 1 > cur:
-                    cur = depth + 1
-                    bb[0] = cur
-    expand(0, full, classes)
-    return bb[0]
+                    r = expand(new, t - 1 if t else 0)
+                    if r >= t:
+                        t = r + 1
+                        if k < t:
+                            break
+                elif t == 0:
+                    t = 1
+        return t
+    return expand(full, best, classes)
 
 def main():
     inp = os.environ.get("MAKEFUN_INPUT_DIR", "/input")
@@ -119,21 +136,18 @@ def main():
             continue
         flat = nums[idx:idx + 2 * m]
         idx += 2 * m
-        deg = [0] * n
-        for x in flat:
-            deg[x] += 1
+        rows = [[] for _ in range(n)]
+        it = iter(flat)
+        for u, v in zip(it, it):
+            rows[u].append(v)
+            rows[v].append(u)
+        deg = [len(r) for r in rows]
         order = sorted(range(n), key=deg.__getitem__, reverse=True)
         pb = [0] * n
         for i, v in enumerate(order):
             pb[v] = 1 << (n - 1 - i)
-        ao = [0] * n
-        it = iter(flat)
-        for u, v in zip(it, it):
-            ao[u] |= pb[v]
-            ao[v] |= pb[u]
-        a = [0] * n
-        for i, v in enumerate(order):
-            a[n - 1 - i] = ao[v]
+        get = pb.__getitem__
+        a = [sum(map(get, rows[v])) for v in reversed(order)]
         ans.append(str(solve_one(n, a, deg, order)))
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, name[:-3] + ".out"), "w") as f:
