@@ -2,7 +2,6 @@ import os
 
 BITS = [0] + [1 << (i - 1) for i in range(1, 49)]
 BITS1 = BITS[1:]
-WEIGHTS48 = [1 << (47 - i) for i in range(48)]
 
 def solve_one(n, a, deg, order):
     full = (1 << n) - 1
@@ -110,7 +109,7 @@ def solve_one(n, a, deg, order):
                 m ^= b
                 new = A[bl] & rem
                 if new:
-                    if new | prev == prev:
+                    if new & prev == new:
                         continue
                     prev = new
                     r = expand(new, t - 1 if t else 0)
@@ -135,8 +134,9 @@ def main():
         p01 = int.from_bytes(b"\x01" * size, "little")
         dig = (x >> 4) & p01
         vals = (x & (dig * 15)) * 2561
-        ends = dig & ~(dig >> 8)
-        highs = dig & (dig >> 8) & (ends >> 16)
+        d8 = dig >> 8
+        ends = dig & ~d8
+        highs = dig & d8 & (ends >> 16)
         vals |= highs << 7
         stream = (vals | (((ends | highs) ^ p01) * 255)).to_bytes(
             size, "little").translate(None, delete=b"\xff")
@@ -164,19 +164,26 @@ def main():
             flat = stream[idx:idx + 2 * m]
             idx += 2 * m
             rows = [[] for _ in range(n)]
-            for u, w in zip(flat[::2], flat[1::2]):
+            it = iter(flat)
+            for u, w in zip(it, it):
                 rows[u].append(w)
                 rows[w].append(u)
             deg = list(map(len, rows))
             order = sorted(range(n), key=deg.__getitem__, reverse=True)
             pb = [0] * n
-            for v, bit in zip(order, WEIGHTS48[48 - n:]):
+            bit = 1 << (n - 1)
+            for v in order:
                 pb[v] = bit
+                bit >>= 1
             get = pb.__getitem__
             a = [sum(map(get, rows[v])) for v in reversed(order)]
             ans.append(solve_one(n, a, deg, order))
-    os.makedirs(out, exist_ok=True)
-    with open(os.path.join(out, name[:-3] + ".out"), "w") as f:
+    try:
+        f = open(os.path.join(out, name[:-3] + ".out"), "w")
+    except FileNotFoundError:
+        os.makedirs(out, exist_ok=True)
+        f = open(os.path.join(out, name[:-3] + ".out"), "w")
+    with f:
         f.write("\n".join(map(str, ans)) + ("\n" if ans else ""))
 
 main()
