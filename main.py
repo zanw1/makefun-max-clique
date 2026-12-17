@@ -2,8 +2,7 @@ import os
 
 BITS = [0] + [1 << (i - 1) for i in range(1, 49)]
 BITS1 = BITS[1:]
-WEIGHTS = [[1 << (n - 1 - i) for i in range(n)] for n in range(49)]
-NA_T = [((1 << 48) - 1) ^ b for b in BITS1]
+WEIGHTS48 = [1 << (47 - i) for i in range(48)]
 
 def solve_one(n, a, deg, order):
     full = (1 << n) - 1
@@ -18,7 +17,7 @@ def solve_one(n, a, deg, order):
     best = greedy(n)
     if best > deg[order[0]]:
         return best
-    NA = [0] + [t ^ x for x, t in zip(a, NA_T)]
+    NA = [0] + [full ^ b ^ x for b, x in zip(BITS1, a)]
     classes = []
     app = classes.append
     uncol = full
@@ -34,8 +33,21 @@ def solve_one(n, a, deg, order):
     ncls = len(classes)
     if best >= ncls:
         return best
+    cand = full
+    size = 0
+    for cls in reversed(classes):
+        inter = cls & cand
+        if inter:
+            size += 1
+            cand &= A[inter.bit_length()]
+            if not cand:
+                break
+    if size > best:
+        best = size
+        if best >= ncls:
+            return best
     if ncls - best == 1:
-        for s in range(1, 8 if n > 8 else n):
+        for s in range(1, 13 if n > 13 else n):
             if deg[order[s]] < best:
                 break
             size = greedy(n - s)
@@ -45,7 +57,7 @@ def solve_one(n, a, deg, order):
         cnt = 0
         for cls in reversed(classes):
             mm = cls
-            while mm and cnt < 7:
+            while mm and cnt < 12:
                 bl = mm.bit_length()
                 mm ^= BITS[bl]
                 v = n - bl
@@ -57,7 +69,7 @@ def solve_one(n, a, deg, order):
                             best = size
                             if best >= ncls:
                                 return best
-            if cnt >= 7:
+            if cnt >= 12:
                 break
     def expand(cand, t, classes=None, off=0, A=A, BITS=BITS, NA=NA):
         if classes is None:
@@ -93,8 +105,8 @@ def solve_one(n, a, deg, order):
             rem ^= m
             prev = 0
             while m:
-                b = m & -m
-                bl = b.bit_length()
+                bl = m.bit_length()
+                b = BITS[bl]
                 m ^= b
                 new = A[bl] & rem
                 if new:
@@ -122,13 +134,11 @@ def main():
         x = int.from_bytes(data, "little")
         p01 = int.from_bytes(b"\x01" * size, "little")
         dig = (x >> 4) & p01
-        vals = (x & (p01 * 15)) & (dig * 255)
-        vals = vals + 10 * (vals << 8)
+        vals = (x & (dig * 15)) * 2561
         ends = dig & ~(dig >> 8)
         highs = dig & (dig >> 8) & (ends >> 16)
-        keep = (ends | highs) * 255
         vals |= highs << 7
-        stream = ((vals & keep) | ((p01 * 255) ^ keep)).to_bytes(
+        stream = (vals | (((ends | highs) ^ p01) * 255)).to_bytes(
             size, "little").translate(None, delete=b"\xff")
         idx = 1
         total = stream[0]
@@ -145,10 +155,10 @@ def main():
             else:
                 m = head
             if m == 0:
-                ans.append("1" if n else "0")
+                ans.append(1 if n else 0)
                 continue
             if m == n * (n - 1) // 2:
-                ans.append(str(n))
+                ans.append(n)
                 idx += 2 * m
                 continue
             flat = stream[idx:idx + 2 * m]
@@ -160,13 +170,13 @@ def main():
             deg = list(map(len, rows))
             order = sorted(range(n), key=deg.__getitem__, reverse=True)
             pb = [0] * n
-            for v, bit in zip(order, WEIGHTS[n]):
+            for v, bit in zip(order, WEIGHTS48[48 - n:]):
                 pb[v] = bit
             get = pb.__getitem__
             a = [sum(map(get, rows[v])) for v in reversed(order)]
-            ans.append(str(solve_one(n, a, deg, order)))
+            ans.append(solve_one(n, a, deg, order))
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, name[:-3] + ".out"), "w") as f:
-        f.write("\n".join(ans) + ("\n" if ans else ""))
+        f.write("\n".join(map(str, ans)) + ("\n" if ans else ""))
 
 main()
