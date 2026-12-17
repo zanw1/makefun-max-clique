@@ -25,26 +25,27 @@ def solve_one(n, a, deg, order):
         cls = 0
         while avail:
             bl = avail.bit_length()
-            cls |= BITS[bl]
+            cls += BITS[bl]
             avail &= NA[bl]
         app(cls)
-        uncol ^= cls
+        uncol -= cls
     ncls = len(classes)
     if best >= ncls:
         return best
-    cand = full
-    size = 0
-    for cls in reversed(classes):
-        inter = cls & cand
-        if inter:
-            size += 1
-            cand &= A[inter.bit_length()]
-            if not cand:
-                break
-    if size > best:
-        best = size
-        if best >= ncls:
-            return best
+    if ncls - best <= 2:
+        cand = full
+        size = 0
+        for cls in reversed(classes):
+            inter = cls & cand
+            if inter:
+                size += 1
+                cand &= A[inter.bit_length()]
+                if not cand:
+                    break
+        if size > best:
+            best = size
+            if best >= ncls:
+                return best
     if ncls - best == 1:
         for s in range(1, 13 if n > 13 else n):
             if deg[order[s]] < best:
@@ -56,9 +57,9 @@ def solve_one(n, a, deg, order):
         cnt = 0
         for cls in reversed(classes):
             mm = cls
-            while mm and cnt < 12:
+            while mm and cnt < 10:
                 bl = mm.bit_length()
-                mm ^= BITS[bl]
+                mm -= BITS[bl]
                 v = n - bl
                 if v:
                     cnt += 1
@@ -68,7 +69,7 @@ def solve_one(n, a, deg, order):
                             best = size
                             if best >= ncls:
                                 return best
-            if cnt >= 12:
+            if cnt >= 10:
                 break
     def expand(cand, t, classes=None, off=0, A=A, BITS=BITS, NA=NA):
         if classes is None:
@@ -78,7 +79,7 @@ def solve_one(n, a, deg, order):
                 avail = uncol
                 while avail:
                     bl = avail.bit_length()
-                    uncol ^= BITS[bl]
+                    uncol -= BITS[bl]
                     avail &= NA[bl]
                 cnt += 1
             if not uncol:
@@ -90,10 +91,10 @@ def solve_one(n, a, deg, order):
                 cls = 0
                 while avail:
                     bl = avail.bit_length()
-                    cls |= BITS[bl]
+                    cls += BITS[bl]
                     avail &= NA[bl]
                 app(cls)
-                uncol ^= cls
+                uncol -= cls
             off = t
         rem = cand
         k = off + len(classes)
@@ -101,12 +102,12 @@ def solve_one(n, a, deg, order):
             k -= 1
             if k < t:
                 break
-            rem ^= m
+            rem -= m
             prev = 0
             while m:
                 bl = m.bit_length()
                 b = BITS[bl]
-                m ^= b
+                m -= b
                 new = A[bl] & rem
                 if new:
                     if new & prev == new:
@@ -171,12 +172,12 @@ def main():
             deg = list(map(len, rows))
             order = sorted(range(n), key=deg.__getitem__, reverse=True)
             pb = [0] * n
-            bit = 1 << (n - 1)
-            for v in order:
-                pb[v] = bit
-                bit >>= 1
+            for i, v in enumerate(order):
+                pb[v] = BITS[n - i]
             get = pb.__getitem__
-            a = [sum(map(get, rows[v])) for v in reversed(order)]
+            a = [0] * n
+            for i, v in enumerate(order):
+                a[n - 1 - i] = sum(map(get, rows[v]))
             ans.append(solve_one(n, a, deg, order))
     try:
         f = open(os.path.join(out, name[:-3] + ".out"), "w")
