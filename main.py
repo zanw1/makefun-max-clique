@@ -2,6 +2,8 @@ import os
 
 BITS = [0] + [1 << (i - 1) for i in range(1, 49)]
 BITS1 = BITS[1:]
+WEIGHTS = [[1 << (n - 1 - i) for i in range(n)] for n in range(49)]
+NA_T = [((1 << 48) - 1) ^ b for b in BITS1]
 
 def solve_one(n, a, deg, order):
     full = (1 << n) - 1
@@ -16,22 +18,19 @@ def solve_one(n, a, deg, order):
     best = greedy(n)
     if best > deg[order[0]]:
         return best
-    NA = [0] + [full ^ x ^ b for x, b in zip(a, BITS1)]
-    def color(cand, NA=NA, BITS=BITS):
-        classes = []
-        app = classes.append
-        uncol = cand
-        while uncol:
-            avail = uncol
-            cls = 0
-            while avail:
-                bl = avail.bit_length()
-                cls |= BITS[bl]
-                avail &= NA[bl]
-            app(cls)
-            uncol ^= cls
-        return classes
-    classes = color(full)
+    NA = [0] + [t ^ x for x, t in zip(a, NA_T)]
+    classes = []
+    app = classes.append
+    uncol = full
+    while uncol:
+        avail = uncol
+        cls = 0
+        while avail:
+            bl = avail.bit_length()
+            cls |= BITS[bl]
+            avail &= NA[bl]
+        app(cls)
+        uncol ^= cls
     ncls = len(classes)
     if best >= ncls:
         return best
@@ -43,24 +42,23 @@ def solve_one(n, a, deg, order):
             if size > best:
                 return size
     else:
-        starts = []
+        cnt = 0
         for cls in reversed(classes):
             mm = cls
-            while mm and len(starts) < 7:
+            while mm and cnt < 7:
                 bl = mm.bit_length()
                 mm ^= BITS[bl]
                 v = n - bl
                 if v:
-                    starts.append((bl, v))
-            if len(starts) >= 7:
+                    cnt += 1
+                    if deg[order[v]] >= best:
+                        size = greedy(bl)
+                        if size > best:
+                            best = size
+                            if best >= ncls:
+                                return best
+            if cnt >= 7:
                 break
-        for bl, v in starts:
-            if deg[order[v]] >= best:
-                size = greedy(bl)
-                if size > best:
-                    best = size
-                    if best >= ncls:
-                        return best
     def expand(cand, t, classes=None, off=0, A=A, BITS=BITS, NA=NA):
         if classes is None:
             uncol = cand
@@ -84,10 +82,7 @@ def solve_one(n, a, deg, order):
                     cls |= BITS[bl]
                     avail &= NA[bl]
                 app(cls)
-                cnt += 1
                 uncol ^= cls
-            if cnt <= t:
-                return t
             off = t
         rem = cand
         k = off + len(classes)
@@ -120,35 +115,56 @@ def main():
     inp = os.environ.get("MAKEFUN_INPUT_DIR", "/input")
     out = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
     name = [f for f in os.listdir(inp) if f.endswith(".in")][0]
-    nums = list(map(int, open(os.path.join(inp, name), "rb").read().split()))
-    idx = 1
+    data = open(os.path.join(inp, name), "rb").read()
     ans = []
-    for _ in range(nums[0] if nums else 0):
-        n = nums[idx]
-        m = nums[idx + 1]
-        idx += 2
-        if m == 0:
-            ans.append("1" if n else "0")
-            continue
-        if m == n * (n - 1) // 2:
-            ans.append(str(n))
+    if data:
+        size = len(data)
+        x = int.from_bytes(data, "little")
+        p01 = int.from_bytes(b"\x01" * size, "little")
+        dig = (x >> 4) & p01
+        vals = (x & (p01 * 15)) & (dig * 255)
+        vals = vals + 10 * (vals << 8)
+        ends = dig & ~(dig >> 8)
+        highs = dig & (dig >> 8) & (ends >> 16)
+        keep = (ends | highs) * 255
+        vals |= highs << 7
+        stream = ((vals & keep) | ((p01 * 255) ^ keep)).to_bytes(
+            size, "little").translate(None, delete=b"\xff")
+        idx = 1
+        total = stream[0]
+        if total >= 128:
+            total = (total & 127) * 100 + stream[1]
+            idx = 2
+        for _ in range(total):
+            n = stream[idx]
+            head = stream[idx + 1]
+            idx += 2
+            if head >= 128:
+                m = (head & 127) * 100 + stream[idx]
+                idx += 1
+            else:
+                m = head
+            if m == 0:
+                ans.append("1" if n else "0")
+                continue
+            if m == n * (n - 1) // 2:
+                ans.append(str(n))
+                idx += 2 * m
+                continue
+            flat = stream[idx:idx + 2 * m]
             idx += 2 * m
-            continue
-        flat = nums[idx:idx + 2 * m]
-        idx += 2 * m
-        rows = [[] for _ in range(n)]
-        it = iter(flat)
-        for u, v in zip(it, it):
-            rows[u].append(v)
-            rows[v].append(u)
-        deg = [len(r) for r in rows]
-        order = sorted(range(n), key=deg.__getitem__, reverse=True)
-        pb = [0] * n
-        for i, v in enumerate(order):
-            pb[v] = 1 << (n - 1 - i)
-        get = pb.__getitem__
-        a = [sum(map(get, rows[v])) for v in reversed(order)]
-        ans.append(str(solve_one(n, a, deg, order)))
+            rows = [[] for _ in range(n)]
+            for u, w in zip(flat[::2], flat[1::2]):
+                rows[u].append(w)
+                rows[w].append(u)
+            deg = list(map(len, rows))
+            order = sorted(range(n), key=deg.__getitem__, reverse=True)
+            pb = [0] * n
+            for v, bit in zip(order, WEIGHTS[n]):
+                pb[v] = bit
+            get = pb.__getitem__
+            a = [sum(map(get, rows[v])) for v in reversed(order)]
+            ans.append(str(solve_one(n, a, deg, order)))
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, name[:-3] + ".out"), "w") as f:
         f.write("\n".join(ans) + ("\n" if ans else ""))
