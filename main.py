@@ -188,3 +188,4 @@ def main():
         f.write("\n".join(map(str, ans)) + ("\n" if ans else ""))
 
 main()
+os._exit(0)
