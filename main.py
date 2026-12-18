@@ -3,7 +3,7 @@ import os
 BITS = [0] + [1 << (i - 1) for i in range(1, 49)]
 BITS1 = BITS[1:]
 
-def solve_one(n, a, deg, order):
+def solve_one(n, a, deg, order, BITS=BITS, BITS1=BITS1):
     full = (1 << n) - 1
     A = [0] + a
     def greedy(bl, A=A):
@@ -16,7 +16,7 @@ def solve_one(n, a, deg, order):
     best = greedy(n)
     if best > deg[order[0]]:
         return best
-    NA = [0] + [full ^ b ^ x for b, x in zip(BITS1, a)]
+    NA = [0] + [full - b - x for b, x in zip(BITS1, a)]
     classes = []
     app = classes.append
     uncol = full
@@ -110,10 +110,10 @@ def solve_one(n, a, deg, order):
                 m -= b
                 new = A[bl] & rem
                 if new:
-                    if new & prev == new:
+                    if new | prev == prev:
                         continue
                     prev = new
-                    r = expand(new, t - 1 if t else 0)
+                    r = expand(new, t - (t > 0))
                     if r >= t:
                         t = r + 1
                         if k < t:
@@ -124,20 +124,23 @@ def solve_one(n, a, deg, order):
     return expand(full, best, classes)
 
 def main():
-    inp = os.environ.get("MAKEFUN_INPUT_DIR", "/input")
-    out = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
-    name = [f for f in os.listdir(inp) if f.endswith(".in")][0]
-    data = open(os.path.join(inp, name), "rb").read()
+    inp = os.getenv("MAKEFUN_INPUT_DIR", "/input")
+    out = os.getenv("MAKEFUN_OUTPUT_DIR", "/output")
+    for name in os.listdir(inp):
+        if name.endswith(".in"):
+            break
+    data = open(inp + "/" + name, "rb").read()
     ans = []
+    app = ans.append
     if data:
         size = len(data)
         x = int.from_bytes(data, "little")
         p01 = int.from_bytes(b"\x01" * size, "little")
         dig = (x >> 4) & p01
         vals = (x & (dig * 15)) * 2561
-        d8 = dig >> 8
-        ends = dig & ~d8
-        highs = dig & d8 & (ends >> 16)
+        dd = dig & (dig >> 8)
+        ends = dig ^ dd
+        highs = dd & (ends >> 16)
         vals |= highs << 7
         stream = (vals | (((ends | highs) ^ p01) * 255)).to_bytes(
             size, "little").translate(None, delete=b"\xff")
@@ -156,10 +159,10 @@ def main():
             else:
                 m = head
             if m == 0:
-                ans.append(1 if n else 0)
+                app(1 if n else 0)
                 continue
             if m == n * (n - 1) // 2:
-                ans.append(n)
+                app(n)
                 idx += 2 * m
                 continue
             flat = stream[idx:idx + 2 * m]
@@ -172,20 +175,19 @@ def main():
             deg = list(map(len, rows))
             order = sorted(range(n), key=deg.__getitem__, reverse=True)
             pb = [0] * n
-            for i, v in enumerate(order):
-                pb[v] = BITS[n - i]
+            for v, b in zip(order, BITS[n:0:-1]):
+                pb[v] = b
             get = pb.__getitem__
-            a = [0] * n
-            for i, v in enumerate(order):
-                a[n - 1 - i] = sum(map(get, rows[v]))
-            ans.append(solve_one(n, a, deg, order))
+            a = [sum(map(get, rows[v])) for v in reversed(order)]
+            app(solve_one(n, a, deg, order))
+    txt = "\n".join(map(str, ans)) + ("\n" if ans else "")
     try:
-        f = open(os.path.join(out, name[:-3] + ".out"), "w")
+        fd = os.open(out + "/" + name[:-3] + ".out", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o666)
     except FileNotFoundError:
         os.makedirs(out, exist_ok=True)
-        f = open(os.path.join(out, name[:-3] + ".out"), "w")
-    with f:
-        f.write("\n".join(map(str, ans)) + ("\n" if ans else ""))
+        fd = os.open(out + "/" + name[:-3] + ".out", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o666)
+    os.write(fd, txt.encode())
+    os.close(fd)
 
 main()
 os._exit(0)
